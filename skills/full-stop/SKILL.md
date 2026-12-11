@@ -1,30 +1,43 @@
 ---
 name: full-stop
-description: Trigger this if the user says 'full stop', even as a closing "Full stop." that reads like emphasis.
+description: Trigger this if the user says 'full stop' (even as a closing "Full stop." that reads like emphasis), or asks to "take it all the way to a submitted/ready PR". Default autonomous PR workflow without merging.
 ---
 
 # Full Stop
 
-Do the same work as `full-send`, but stop with the PR ready for the user to merge.
-Never merge it.
+Do the same work as `full-send`, but stop with the PR ready for human review
+and merge. Never merge it. This is the default autonomous PR workflow for team
+repos (such as `youversion/*`) and external OSS repos.
 
 Read [full-send](../full-send/SKILL.md) and follow its workflow, proof rules,
-review, and babysitting steps. An explicit "full stop" request authorizes that
-work without a separate "full send" request. That includes full-send's
-testing permission. A "full stop" request is the permission for the test
-methods Proof needs, even when a project file says to ask first, for
-example before computer use. Use those methods directly. Its merge
-permission does not apply. The overrides below take precedence.
+cross-family review, `/deslop`, filing, and babysitting steps. An explicit
+"full stop" (or "take it all the way to a submitted/ready PR") request
+authorizes that work without a separate "full send" request. That includes
+full-send's testing permission. A "full stop" request is the permission for the
+test methods Proof needs, even when a project file says to ask first, for
+example before computer use, simulators (`device_*`), or browser checks
+(`preview_*`). Use those methods directly. Its merge permission does not apply.
+The overrides below take precedence.
 
 ## No merging
 
 You may commit, push, rebase, fix conflicts, and use `--force-with-lease` on
 this task's branch. Never merge, enable auto-merge, enter a merge queue, push
-to the default branch, bypass branch protection, or delegate those actions.
+to the target/default branch, bypass branch protection, or delegate those
+actions.
 
 Disable existing auto-merge and remove the PR from any merge queue before
 work begins; check again before each push. Report these changes. If you
 cannot prevent automatic merging, report the blocker before proceeding.
+
+## Target branch and team workflow
+
+- Preserve the intended target base branch (`beta`, `feature/*`, or the
+  repo's default branch). Never retarget a PR to `main` unless asked.
+- If the task came from a Jira ticket (`YPE-*`), preserve the ticket reference
+  in the PR title/description per the repo's conventions.
+- Do not request or re-request review from human teammates unless the user
+  asked you to (they will review the handoff or tell you who to ping).
 
 ## WIP on pushback
 
@@ -67,6 +80,6 @@ someone else merged it, report that instead.
   full-send's rules for asking the user.
 
 In T3 Code, call `unwatch_pull_request` before the handoff or a question.
-Report the PR link, final head, verdict, proof, reviewer outcome, and remaining
-risks. State whether the PR is still open and unmerged, and whether it is in
-draft/WIP.
+Report the PR link, final head, target base, verdict, proof, reviewer outcome
+(including which models reviewed it), and remaining risks. State whether the PR
+is still open and unmerged, and whether it is in draft/WIP.

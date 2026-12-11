@@ -1,15 +1,16 @@
 ---
 name: sol-loop
-description: Use when the user says "sol loop".
+description: Use when the user says "sol loop". Runs a tight iterative cross-family review loop with your configured Codex Sol model (paired with Gemini 4 Neon in poteto-mode).
 ---
 
 # sol-loop
 
 This is a workflow for making your code changes more correct before (or
 sometimes after) filing a pull request. tl;dr - use OpenAI's GPT Sol to review
-your code in a loop.
+your code in a tight loop until you agree, while honoring your independent
+review rules and `~/.config/t3-pstack/models.md`.
 
-Make the most minimal possible changes to appease the Sol reviewers. Be careful
+Make the most minimal possible changes to resolve real findings. Be careful
 of scope creep and don't be scared to push back.
 
 ## Budget
@@ -21,7 +22,7 @@ of scope creep and don't be scared to push back.
   the user asks.
 - Stop early if a round returns only nits. Declined nits, comment/doc/format-only
   fixes, and deleting or trimming low-value tests need no new round.
-- One reviewer only. Sol must not start subagents or reviewers.
+- Keep reviewers as leaves: delegated reviewers must not start subagents.
 - Keep a ledger: id, severity, outcome, usage if returned. Never guess it.
 
 ## 1. Scope
@@ -35,6 +36,8 @@ Find the base after `git fetch origin`:
 - PR: `gh pr view <n> --json baseRefName,headRefOid`. Check out the branch
   only if clean. Confirm `HEAD` is the PR head, or ahead only by this
   change. Base: `git merge-base HEAD origin/<baseRefName>`.
+- Non-default target branch (such as `beta` or `feature/*`): use
+  `git merge-base HEAD origin/<target-branch>` rather than assuming `main`.
 - Local: `git merge-base HEAD origin/<default-branch>`. No remote: a base
   the user names, or `HEAD` for uncommitted changes only.
 
@@ -43,23 +46,47 @@ Use one diff command all rounds. State intent and out-of-scope in 1-2
 sentences. Run covering checks. Do not send code this change breaks. Note
 missing or pre-failing checks in the brief.
 
-## 2. Start Sol
+## 2. Select reviewer(s) and start
 
-In T3, call `orchestrator_capabilities`. Pick the latest Sol unless the user
-named a version. Do not hardcode an ID. Record provider, model, and effort
-only if exposed. Use `delegate_task` every round (`role: "review"`,
-`mode: "async"`). Save `taskId`. New `clientRequestId` per round.
-`childThreadId` is storage, not the next target. Do not use
-`t3_thread_send`, `create_threads`, or `t3_thread_launch` for review.
+In T3 Code, call `orchestrator_capabilities` once per thread and read
+`~/.config/t3-pstack/models.md` (`$XDG_CONFIG_HOME/t3-pstack/models.md` when
+set).
+
+1. **Resolve Sol:** Use the Codex Sol entry from `models.md` (for example
+   `codex/gpt-6.1-sol` at `reasoningEffort=high`), verifying it exists in
+   `orchestrator_capabilities`. If `models.md` does not pin a Sol model, pick
+   the latest Sol listed in `orchestrator_capabilities` at `high`. Never
+   hardcode an unverified ID.
+2. **Enforce cross-family independence:** Check your own model family from
+   `orchestrator_capabilities`' `inheritedModel` (and the family of any
+   subagent that wrote the code).
+   - If a GPT/Codex model wrote the code, **do not** use Sol alone as the
+     independent reviewer. Either swap the primary reviewer to a cross-family
+     flagship from `models.md` (such as `claudeAgent/claude-opus-5-5` at
+     `effort=high` or `antigravity/gemini-4-neon` at `thought_level=high`) and
+     say so, or escalate to `council`.
+   - If no cross-family reviewer is reachable, report
+     `BLOCKED: independent review` and stop.
+3. **Poteto-mode Gemini 4 Neon rule:** When running inside a `poteto-mode`
+   session (or when the user requested a full PR/panel review), also run
+   `antigravity/gemini-4-neon` (at its `thought_level` in `models.md`) in
+   parallel with Sol for the same round, unless the user explicitly asked for
+   Sol-only. If the user explicitly asked for a fast Sol-only check outside
+   `poteto-mode`, run Sol alone (as long as it is cross-family).
+
+Use `delegate_task` every round (`role: "review"`, `mode: "async"`). Save
+`taskId`. New `clientRequestId` per round. `childThreadId` is storage, not the
+next target. Do not use `t3_thread_send`, `create_threads`, or
+`t3_thread_launch` for review.
 
 If T3 tools are not listed, try one direct capability call. Outside T3, use
 a native Sol subagent and keep its ID. In Claude Code, use a custom subagent
-only if it is set up to run Sol. If no route runs Sol, report the blocker. Do
-not substitute a model.
+only if it is set up to run Sol. If no route runs the required reviewer,
+report the blocker. Do not silently substitute a same-family model.
 
 Do not edit scoped files while review runs. Wait for the notice. Do not
-poll or start a second reviewer. Timeout, error, or no reply is not
-approval. On failure, cancel, verify stop, restart with the ledger.
+poll. Timeout, error, or no reply is not approval. On failure, cancel, verify
+stop, restart with the ledger.
 
 Round 1 brief (T3 children get no history):
 
@@ -70,10 +97,10 @@ See: git diff <base> [-- <paths>]; git status --short (read untracked).
 Read surrounding code. Find bugs, broken callers, mismatch with intent.
 Skip style unless it hides a bug. Hold to the smallest change. Flag code,
 guards, or low-value/redundant tests the intent does not need (name the fix:
-delete, trim, or fold). Do not ask for permanent tests on rare cases, UI
-polish, or nits; ask for a test only when you name the realistic future
-regression and why existing checks miss it. Other paths, rare cases, small
-perf, extra compat: nits.
+delete, trim, or fold). Respect repo CI/coverage gates, but do not ask for
+permanent tests on rare cases, UI polish, or nits; ask for a test only when
+you name the realistic future regression and why existing checks miss it.
+Other paths, rare cases, small perf, extra compat: nits.
 blocker = intended case wrong. should = real bug callers will hit, in intent. nit = rest.
 Reply:
 VERDICT: APPROVE or CHANGES
@@ -83,13 +110,13 @@ S1 [blocker|should|nit] <file>:<line> <claim>. Fix: <suggestion> (stable ids)
 ## 3. Answer findings
 
 Check each finding and severity yourself. Another path, rare case, small
-cost, or a bare "add a test" ask that does not clear the repo's testing bar
-is a nit, whatever label it came with.
+cost, or a bare "add a test" ask that does not clear the repo's testing or
+coverage bar is a nit, whatever label it came with.
 
 - Agree: smallest fix. Prefer delete or narrow over new lock, cache,
   helper, or option. Fix the case that happened and prove the fix (repro,
   throwaway test, or runtime check). Commit a permanent test only if it
-  clears the repo's testing bar; delete throwaway repro tests after
+  clears the repo's testing/coverage bar; delete throwaway repro tests after
   verifying. Never add tests to satisfy a nit or optional suggestion.
 - Disagree: say why, with evidence (file:line, test, output).
 - Out of scope or nit: decline in one line. List as follow-up.
@@ -103,23 +130,24 @@ Start one only if budget remains and a blocker or should is open, behavior code
 changed, or approval does not cover the current behavior diff. Use a fresh
 `delegate_task` in T3, or follow up the saved native ID. Send the round 1 brief,
 the ledger (`fixed:` / `disagree:` / `declined:` + evidence), the same base
-diff, and the change since last round. Tell Sol: open ids and changed code only.
-Mark each old id `resolved` or `still open: <reason>`.
+diff, and the change since last round. Tell the reviewer: open ids and changed
+code only. Mark each old id `resolved` or `still open: <reason>`.
 
 ## 5. Stop and ship
 
-Agreed: APPROVE on the current behavior diff, no blocker or should open,
-no concern of your own. Stuck: an item stays disputed after two replies,
-or budget ends. Show both sides in 2-3 lines each. The user decides.
-Budget end is not approval.
+Agreed: APPROVE on the current behavior diff from all active reviewers for the
+round, no blocker or should open, no concern of your own. Stuck: an item stays
+disputed after two replies, or budget ends. Show both sides in 2-3 lines each.
+The user decides. Budget end is not approval.
 
 Do not push during the loop. Push after agreement only if the user asked
 to push, ship, or update the PR. If you push to a PR, add above the model
 blurb:
 
-`Reviewed with sol-loop: <N> rounds with <model>. Sol verdict: approved`.
+`Reviewed with sol-loop: <N> rounds with <model(s)>. Verdict: approved`.
 
 Add `on <effort>` only if verified.
 
-Report: rounds, model, what Sol changed, diff size before/after, fixed and
-declined findings with reasons, usage if exposed (else say not), pushed or not.
+Report: rounds, model(s), what the review changed, diff size before/after,
+fixed and declined findings with reasons, usage if exposed (else say not),
+pushed or not.

@@ -5,8 +5,8 @@ description: Monitor a pull request through review and CI. Use when the user ask
 
 # Babysit PR
 
-Many repos have AI review bots. They're helpful, even if they are not always
-right.
+Many repos have AI review bots (such as Greptile and Devin Review). They're
+helpful, even if they are not always right.
 
 ## Waiting
 
@@ -48,10 +48,13 @@ It prints one line per real event. It exits 0 when the `--until` condition is
 met or the PR merges, 1 when it needs you (a required check failed, conflicts,
 unresolved threads, PR closed), and 2 on bad input.
 
-- `ready` (default): required checks green, Greptile or Macroscope reviewed the
-  head, and no unresolved threads. Use this to babysit.
-- `green`: required checks only. Use it when the repo has no Greptile or
-  Macroscope.
+- `ready` (default): required checks green, all seen gating review bots
+  (Greptile, Devin Review, or Macroscope) finished on the head (at least one
+  reviewed), and no unresolved threads. Use this on repos with Greptile or
+  Devin Review (such as `youversion/*`).
+- `green`: required checks only. **Use this on personal or OSS repos that have
+  no Greptile, Devin Review, or Macroscope** (such as `camrun91/*` or Foundry
+  modules), otherwise `ready` waits forever for a bot that isn't installed.
 - `any-change`: exit on the first event.
 
 In Claude Code, run it with the Monitor tool (`timeout_ms: 3600000`), so each
@@ -73,12 +76,18 @@ used up, the REST limit is separate and usually still has room. Use
 `gh api repos/<owner>/<repo>/pulls/<n>` to read a PR, and
 `gh api repos/<owner>/<repo>/commits/<sha>/check-runs` for checks.
 
-## Reviews
+## Reviews and CI
 
 Only act on checks and comments newer than the latest push. Verify every bot
-finding against the source before changing code. Fix real findings and CI
-failures, distinguish repository failures from infrastructure flakes, and reply
-with a written reason when dismissing false positives.
+finding (Greptile, Devin Review, Macroscope, CodeRabbit) against the source
+before changing code. Fix real findings and CI failures, distinguish
+repository failures from infrastructure flakes, and reply with a written reason
+when dismissing false positives.
+
+Watch for repo-specific CI gates — for example `Check PR Title`,
+`Lint Commit Messages`, `Check Public API`, `Check Protected Localization Files`,
+`Locale parity`, and `Run Tests with Coverage` — and fix them at the root
+cause rather than bypassing them.
 
 If the repo has `.macroscope/check-run-agents/*.md`, read those rules before you
 reply to a Macroscope finding. Its findings cite them.
@@ -95,25 +104,34 @@ Screenshots and videos help as well, when you have a way to upload them.
 Keep the PR at the size the user's goal needs. Review loops tend to grow a
 PR one cheap-looking fix at a time. Fix real bugs in the intended case.
 Prove each fix before pushing, and commit a new test only if it clears the
-repo's testing bar (do not add a test by default for every review-round fix).
-Decline the rest with a written reason (citing the repo's testing bar when
-declining test asks), and list them as follow-ups: unneeded tests, guards for
-edge cases that do not matter, extra integration or compatibility, and small
-performance costs. Prefer the fix that deletes or narrows code.
+repo's testing/coverage bar (do not add a test by default for every
+review-round fix). Decline the rest with a written reason (citing the repo's
+testing bar when declining test asks), and list them as follow-ups: unneeded
+tests, guards for edge cases that do not matter, extra integration or
+compatibility, and small performance costs. Prefer the fix that deletes or
+narrows code.
 
 ## Base branch and merging
 
-Keep an eye on changes to `main` and rebase when needed. `pr-wait` reports when
-new base commits touch this PR's files, and when the PR becomes BEHIND or DIRTY.
+Keep an eye on changes to the PR's actual base branch (often `main`, but
+sometimes `beta` or a `feature/*` branch). `pr-wait` reports when new base
+commits touch this PR's files, and when the PR becomes BEHIND or DIRTY.
 `watch_pull_request` reports conflicts only, so check for BEHIND yourself
 before you call the PR ready.
-If an overlapping PR makes this one obsolete, stop monitoring, report it to the
-user, and ask before closing the PR unless closure was explicitly authorized.
+
+- **Rebasing:** Rebase with `--force-with-lease` when running under
+  `full-stop`, `full-send`, `modernize`, or when the user explicitly authorized
+  rebasing. In standalone babysit mode on a shared feature branch (or when
+  following `poteto-mode`'s no-rebase babysit rule), report the conflict or
+  stale base and ask before force-pushing.
+- If an overlapping PR makes this one obsolete, stop monitoring, report it to
+  the user, and ask before closing the PR unless closure was explicitly
+  authorized.
 
 If nothing has changed, stay quiet rather than posting filler comments. Stop
 when `pr-wait` exits 0, or in T3 Code when the merge gate passes on the latest
-head. Merge only when the user explicitly requested it;
-otherwise report that the PR is ready. Right before a merge, run `git fetch` and
-check the PR again. Never merge when it is BEHIND or DIRTY, or when base commits
-that landed after the last green run touch this PR's files. Rebase, push, and
-wait for green again.
+head. Merge only when the user explicitly requested it (and human approval
+gates allow it); otherwise report that the PR is ready. Right before a merge,
+run `git fetch` and check the PR again. Never merge when it is BEHIND or DIRTY,
+or when base commits that landed after the last green run touch this PR's
+files. Rebase, push, and wait for green again.

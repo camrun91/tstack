@@ -12,14 +12,19 @@ PR still belongs in the product.
 
 ## Guardrails
 
-- Always check to make sure you have pulled latest origin for your branch, main
-  branch, and any other branch related to your work before starting.
+- Always check to make sure you have pulled latest origin for your branch,
+  the PR's target base branch (`main`, `beta`, `feature/*`, etc.), and any
+  other branch related to your work before starting.
 - Treat existing worktree changes as user-owned. Use a disposable worktree when
   the active worktree is dirty or is being used for other work.
 - Modernizing authorizes rebasing and updating the PR branch. It does not
   authorize merging, closing, changing the base branch, or expanding scope.
 - Never use an unqualified force push. Update a rebased branch with
   `--force-with-lease` against the head SHA observed before the rebase.
+- Watch for protected or automation-owned files (such as bot-managed
+  `Localizable.xcstrings` or generated public API snapshots like `*.api`).
+  Regenerate them via the repo's scripts or flag them rather than hand-merging
+  stale generated diffs.
 - Do not post a PR comment unless the user asked for one. Use the
   `leaving-pr-comments` skill for every comment posted on the user's behalf.
 
@@ -27,13 +32,14 @@ PR still belongs in the product.
 
 Resolve the PR and record its URL, state, base, head repository and branch,
 current head SHA, author, checks, and review state. Read the title, body, linked
-issues, commits, review threads, and complete diff. State the smallest coherent
-goal the PR was trying to accomplish before judging its implementation.
+issues/Jira tickets, commits, review threads, and complete diff. State the
+smallest coherent goal the PR was trying to accomplish before judging its
+implementation.
 
-Fetch the latest remote base and PR head. Use the PR's actual base branch,
-usually `main`, rather than assuming the local branch is current. Record the
-merge base so the original PR and subsequent base-branch changes can be
-compared separately.
+Fetch the latest remote base and PR head. Use the PR's actual base branch
+(`main`, `beta`, `feature/*`, etc.), rather than assuming `main` or that the
+local branch is current. Record the merge base so the original PR and
+subsequent base-branch changes can be compared separately.
 
 ## Check what changed around it
 
@@ -74,7 +80,7 @@ not a reason to keep a PR alive.
 For a `MODERNIZE` disposition:
 
 1. Create a safe local branch or disposable worktree at the recorded PR head.
-2. Rebase its commits onto the freshly fetched base branch.
+2. Rebase its commits onto the freshly fetched target base branch.
 3. Resolve each conflict according to the PR's current intent and the base
    branch's newer invariants. If a conflict reveals a product or architecture
    disagreement, stop and reconsider the disposition instead of guessing.
